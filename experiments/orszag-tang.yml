@@ -1,16 +1,15 @@
 
 params:
-  Nx: 2048
-  Ny: 2048
+  Nx: 256
+  Ny: 256
   Lx: 6.28318530718 # 2 * pi
   Ly: 6.28318530718 # 2 * pi
   dt: 0.00043
-  nt: 5590
-  nt_save: 16
+  nt: 200
+  nt_save: 25
   eta: 0.001
   nu: 0.001
   symm: True
-  save_steps: [2095, 3258, 4420, 5583]
   integrator: 'rk4'
 
 extra_metadata:

@@ -65,7 +65,10 @@ def main(args):
         OUTPUT_DIR = f"outputs/{cfg['initial_conditions']['name']}_outputs"
 
     Path(OUTPUT_DIR).mkdir(exist_ok=True, parents=True)
-    cur_run_dir, viz_dir = make_run_dir(OUTPUT_DIR)
+    if not args.output_dir:
+        cur_run_dir, viz_dir = make_run_dir(OUTPUT_DIR)
+    else:
+        cur_run_dir = args.output_dir
 
     make_metadata(
         params,

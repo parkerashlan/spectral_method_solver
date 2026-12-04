@@ -1,0 +1,19 @@
+
+params:
+  Nx: 256
+  Ny: 256
+  Lx: 6.28318530718 # 2 * pi
+  Ly: 6.28318530718 # 2 * pi
+  dt: 0.00043
+  nt: 200
+  nt_save: 25
+  eta: 0.001
+  nu: 0.001
+  symm: True
+  integrator: 'rk4'
+
+extra_metadata:
+  notes: "Orszag-Tang vortex, symmetric grid -pi to pi"
+
+initial_conditions:
+  name: "orszag-tang"
