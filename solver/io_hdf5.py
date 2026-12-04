@@ -218,6 +218,7 @@ class RunReader:
     """
 
     def __init__(self, path):
+        # Note fields are assumed to have the time axis first
         self.f = h5py.File(str(path), "r")
         self.attrs = dict(self.f.attrs)
         self.A = self.f["fields/A"]
@@ -243,13 +244,14 @@ class RunReader:
     def _lap(self, field):
         """Take the Laplacian of a field using the spectral method."""
         fh = np.fft.rfft2(field)
-        return np.fft.irfft2(-self._k2 * fh, s=field.shape)
+        # Set s to use the last two axes of field since this will by Ny, Nx
+        return np.fft.irfft2(-self._k2 * fh, s=field.shape[-2:])
 
     def _grad(self, field):
         """Take the gradient of a field using the spectral method."""
         fh = np.fft.rfft2(field)
-        dx = np.fft.irfft2(1j * self._kx * fh, s=field.shape)
-        dy = np.fft.irfft2(1j * self._ky * fh, s=field.shape)
+        dx = np.fft.irfft2(1j * self._kx * fh, s=field.shape[-2:])
+        dy = np.fft.irfft2(1j * self._ky * fh, s=field.shape[-2:])
         return dx, dy
 
     @field("A")
@@ -268,9 +270,12 @@ class RunReader:
         return -self._lap(self.A[i])
 
     @field("vorticity")
-    def vorticity(self, i):
+    def vorticity(self, i=None):
         """Return the vorticity at snapshot i."""
-        return -self._lap(self.psi[i])
+        if i is None:
+            return -self._lap(self.psi)
+        else:
+            return -self._lap(self.psi[i])
 
     @field("bx", 0)
     @field("by", 1)

@@ -100,6 +100,7 @@ class Params:
             dealias_mask=self.dealias_mask,
         )
         # Use k2 * Ahat since convention being used is -laplacian*A
+        # TODO: Make shared Laplacian function that all code can use
         self.j = fft2d(
             self.k2 * self.Ahat,
             Nx=self.Nx,

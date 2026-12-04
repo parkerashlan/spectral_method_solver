@@ -11,6 +11,7 @@ def fft2d(
     """FFT2D of a 2D or 3D array f in the direction specified by inverse.
     If inverse is False: real physical space --> complex frequency space
     If inverse is True: complex frequency space --> real physical space
+    Note: For 3D arrays the time axis is assumed to be first.
 
     Args:
         f (np.ndarray): 2D array to be Fourier transformed.
@@ -29,24 +30,15 @@ def fft2d(
         # (Ny, Nx // 2 + 1), not the full (Nx, Ny).
         dealias_mask = np.ones((Ny, Nx // 2 + 1), dtype=np.float64)
 
-    def _broadcastable_mask(mask, target_ndim):
-        # The mask only describes the leading (Ny, Nx_half) spectral axes.
-        # Callers may pass in arrays with extra trailing axes (e.g. a time
-        # axis), so pad the mask with trailing singleton axes to keep it
-        # broadcastable against those.
-        if mask.ndim < target_ndim:
-            mask = mask.reshape(mask.shape + (1,) * (target_ndim - mask.ndim))
-        return mask
-
     # Note: Able to use rfft2/irfft2 since all of my fields are real-valued
     # This saves on memory and computation time compared to fft2/ifft2.
     if not inverse:
         f = np.asarray(f, dtype=np.float64)
-        g = np.fft.rfft2(np.real(f), axes=(0, 1))  # , norm="forward")
-        g *= _broadcastable_mask(dealias_mask, g.ndim)
+        g = np.fft.rfft2(np.real(f), axes=(-2, -1))  # , norm="forward")
+        g *= dealias_mask
     else:
         f = np.asarray(f, dtype=np.complex128)
         f = f.copy()
-        f *= _broadcastable_mask(dealias_mask, f.ndim)
-        g = np.fft.irfft2(f, s=(Ny, Nx), axes=(0, 1))  # , norm="forward"))
+        f *= dealias_mask
+        g = np.fft.irfft2(f, s=(Ny, Nx), axes=(-2, -1))  # , norm="forward"))
     return g
