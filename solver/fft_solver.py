@@ -32,21 +32,11 @@ class FFT2DSolver:
         )
 
     def _cfl(self, vx, vy, bx, by):
-        cfl = self.params.dt * np.max(
-            (np.abs(vx) + np.abs(bx)) / self.params.dx
-            + (np.abs(vy) + np.abs(by)) / self.params.dy
+        cfl = self.params.dt * self.params.xp.max(
+            (self.params.xp.abs(vx) + self.params.xp.abs(bx)) / self.params.dx
+            + (self.params.xp.abs(vy) + self.params.xp.abs(by)) / self.params.dy
         )
         return cfl
-
-    def _diagnostics(self, r, t_phys, Az):
-        dV = self.params.dx * self.params.dy
-        return {
-            "t": t_phys,
-            "cfl": self._cfl(r["vx"], r["vy"], r["bx"], r["by"]),
-            "e_kin": 0.5 * np.sum(r["vx"] ** 2 + r["vy"] ** 2) * dV,
-            "e_mag": 0.5 * np.sum(r["bx"] ** 2 + r["by"] ** 2) * dV,
-            "jmax": np.abs(self.fft2d(self.params.k2 * Az, inverse=True)).max(),
-        }
 
     def _compute_derivative(self, vec):
         """
@@ -86,8 +76,6 @@ class FFT2DSolver:
         jz = self.params.k2 * Az
         djzdx_phys, djzdy_phys = self._compute_derivative(jz)
 
-        Aphys = self.fft2d(Az, inverse=True)
-
         # Computes magnetic field from curl(A)
         bx = self.fft2d(1j * self.params.ky_grid * Az, inverse=True) + self.params.b0x
         by = self.fft2d(-1j * self.params.kx_grid * Az, inverse=True) + self.params.b0y
@@ -99,7 +87,6 @@ class FFT2DSolver:
             "nonlin": nonlin,
             "bx": bx,
             "by": by,
-            "A": Aphys,
             "djzdx_phys": djzdx_phys,
             "djzdy_phys": djzdy_phys,
         }
@@ -134,9 +121,6 @@ class FFT2DSolver:
         dwzdx_phys, dwzdy_phys = self._compute_derivative(wz)
         psi = wz / self.params.k2_div  # Compute stream function
 
-        # Compute stream function in physical space
-        psi_phys = self.fft2d(psi, inverse=True)
-
         # curl(psi) = v = (dpsi/dy, -dpsi/dx) = (i*ky*psi, -i*kx*psi) = (vx, vy)
         vx = self.fft2d(1j * self.params.ky_grid * psi, inverse=True) + self.params.v0x
         vy = self.fft2d(-1j * self.params.kx_grid * psi, inverse=True) + self.params.v0y
@@ -150,13 +134,11 @@ class FFT2DSolver:
             "nonlin": nonlin_total,
             "vx": vx,
             "vy": vy,
-            "psi": psi_phys,
             "psi_hat": psi,
             "dwzdx_phys": dwzdx_phys,
             "dwzdy_phys": dwzdy_phys,
             "bx": nonlin_current["bx"],
             "by": nonlin_current["by"],
-            "A": nonlin_current["A"],
             "djzdx_phys": nonlin_current["djzdx_phys"],
             "djzdy_phys": nonlin_current["djzdy_phys"],
         }
@@ -179,10 +161,12 @@ class FFT2DSolver:
             results (dict): Dictionary with key "nonlin", the nonlinear term for the
                 vector potential in spectral space.
         """
-        dpsidx_phys, dpsidy_phys = self._compute_derivative(psi_hat)
-        dpsidx_phys = dpsidx_phys - self.params.v0y
-        dpsidy_phys = dpsidy_phys + self.params.v0x
-        nonlin = self.fft2d(bx * dpsidx_phys + by * dpsidy_phys, inverse=False)
+        # dpsidx_phys, dpsidy_phys = self._compute_derivative(psi_hat)
+        # dpsidx_phys = dpsidx_phys - self.params.v0y
+        # dpsidy_phys = dpsidy_phys + self.params.v0x
+        vx = kwargs["vx"]
+        vy = kwargs["vy"]
+        nonlin = self.fft2d(by * vx - bx * vy, inverse=False)
 
         results = {"nonlin": nonlin}
         return results
@@ -240,15 +224,19 @@ class FFT2DSolver:
             nonlin, vorticity_results = self._rhs(state)
 
             # Save out results for first time step
-            out.write_scalars(
-                0,
-                **self._diagnostics(vorticity_results, 0, state[1]),
-            )
-            out.append_fields(0.0, vorticity_results["A"], vorticity_results["psi"])
+
+            # Compute stream function in physical space
+            psi_phys = self.fft2d(vorticity_results["psi_hat"], inverse=True)
+            A_phys = self.fft2d(Az0, inverse=True)
+            out.append_fields(0.0, A_phys, psi_phys)
 
             vx = vorticity_results["vx"]
             vy = vorticity_results["vy"]
-            print(self._cfl(vx, vy, vorticity_results["bx"], vorticity_results["by"]))
+            self.cfl_max = self._cfl(
+                vx, vy, vorticity_results["bx"], vorticity_results["by"]
+            )
+            out.write_scalars(0, **{"cfl": float(self.cfl_max)})
+            # print(self._cfl(vx, vy, vorticity_results["bx"], vorticity_results["by"]))
 
             # First step (Euler predictor + trapezoidal corrector, handled by the stepper)
             state = stepper.step(state, nonlin, rhs)
@@ -256,24 +244,39 @@ class FFT2DSolver:
             for t in range(1, self.params.nt):
                 nonlin, vorticity_results = self._rhs(state)
 
-                out.write_scalars(
-                    t,
-                    **self._diagnostics(
-                        vorticity_results, t * self.params.dt, state[1]
+                self.cfl_max = self.params.xp.maximum(
+                    self.cfl_max,
+                    self._cfl(
+                        vorticity_results["vx"],
+                        vorticity_results["vy"],
+                        vorticity_results["bx"],
+                        vorticity_results["by"],
                     ),
                 )
 
                 if t % self.params.nt_save == 0 or (
                     save_set is not None and t in save_set
                 ):
+                    # Compute stream function in physical space
+                    psi_phys = self.fft2d(vorticity_results["psi_hat"], inverse=True)
+                    A_phys = self.fft2d(state[1], inverse=True)
+
                     out.append_fields(
                         t * self.params.dt,
-                        vorticity_results["A"],
-                        vorticity_results["psi"],
+                        A_phys,
+                        psi_phys,
                     )
+
+                    max_cfl = float(self.cfl_max)
+                    out.write_scalars(
+                        t,
+                        **{"cfl": max_cfl},
+                    )
+
                     print(
-                        f"Step: {t}, CFL: {self._cfl(vorticity_results['vx'], vorticity_results['vy'], vorticity_results['bx'], vorticity_results['by'])}"
+                        f"Step: {t}/{self.params.nt}, Max CFL in last {self.params.nt_save} steps: {max_cfl}"
                     )
+                    self.cfl_max = self.params.xp.asarray(0.0)
 
                 # Advect forward one step
                 state = stepper.step(state, nonlin, rhs)

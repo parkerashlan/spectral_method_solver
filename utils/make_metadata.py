@@ -3,15 +3,20 @@ import json
 import types
 from pathlib import Path
 
+import cupy as cp
 import numpy as np
 
 
 def make_metadata(params, filename, dir="./", comment="", **kwargs):
+    max_json_array_size = 100
     metadata = {}
     for varname, value in params:
-        if not isinstance(value, (np.ndarray, types.FunctionType, types.LambdaType)):
+        if not isinstance(value, (types.FunctionType, types.LambdaType)):
             if isinstance(value, np.floating):
                 metadata[varname] = float(value)
+            elif hasattr(value, "shape"):
+                if value.size <= max_json_array_size:
+                    metadata[varname] = value.tolist()
             else:
                 metadata[varname] = value
 

@@ -1,4 +1,4 @@
-import numpy as np
+import cupy as cp
 
 from integrators.etd_coeffs import phi_functions
 
@@ -27,9 +27,11 @@ class AB2:
 
     def __init__(self, coeffs, dt, filters=None) -> None:
         self.z = tuple(coeffs)
+        # numpy or cupy, matching the coefficient arrays
+        xp = cp.get_array_module(*self.z)
         self.dt = dt
         self.filters = filters
-        self.E = tuple(np.exp(z) for z in self.z)
+        self.E = tuple(xp.exp(z) for z in self.z)
         self.phis = tuple(phi_functions(z) for z in self.z)
         self.f_old = None
 

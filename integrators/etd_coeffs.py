@@ -1,6 +1,6 @@
 from math import factorial
 
-import numpy as np
+import cupy as cp
 
 
 def phi_functions(z, small=0.1, n_terms=10):
@@ -11,11 +11,13 @@ def phi_functions(z, small=0.1, n_terms=10):
     For |z| < small a Taylor series is used instead, since the closed forms
     lose all significant digits to cancellation as z -> 0.
     """
-    z = np.asarray(z, dtype=float)
-    is_small = np.abs(z) < small
-    zs = np.where(is_small, 1.0, z)  # placeholder values, overwritten below
+    # numpy or cupy, matching the input; z stays on its device
+    xp = cp.get_array_module(z)
+    z = xp.asarray(z, dtype=xp.float64)
+    is_small = xp.abs(z) < small
+    zs = xp.where(is_small, 1.0, z)  # placeholder values, overwritten below
 
-    phi1 = np.expm1(zs) / zs
+    phi1 = xp.expm1(zs) / zs
     phi2 = (phi1 - 1.0) / zs
     phi3 = (phi2 - 0.5) / zs
 

@@ -24,7 +24,7 @@ def gpu_run(tmp_path_factory):
     out = tmp_path_factory.mktemp("gpu")
 
     args = argparse.Namespace(
-        config=BASE_PATH / "regression.yml",
+        config=BASE_PATH / "regression_gpu.yml",
         output_dir=out,
         show_init_conds=False,
     )

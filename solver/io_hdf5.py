@@ -1,11 +1,12 @@
 import numbers
 from functools import cached_property
 
+import cupy as cp
 import h5py
 import hdf5plugin
 import numpy as np
 
-SCALAR_KEYS = ("t", "cfl", "e_kin", "e_mag", "jmax")
+SCALAR_KEYS = ("t", "cfl")
 _DERIVED = (
     "k2",
     "k2_div",
@@ -147,6 +148,8 @@ class RunWriter:
                 self.f.attrs[varname] = value
                 continue
 
+            value = cp.asnumpy(value)
+
             if isinstance(value, np.ndarray):
                 if value.dtype == object or value.size > max_elements:
                     skipped.append(varname)
@@ -165,7 +168,7 @@ class RunWriter:
             # Resize the dataset to accommodate the new data
             # Do this every snapshot in case run fails
             ds.resize(ds.shape[0] + 1, axis=0)
-            ds[-1] = arr
+            ds[-1] = cp.asnumpy(arr)
 
         self._dt_snap.resize(self._dt_snap.shape[0] + 1, axis=0)
         self._dt_snap[-1] = float(time)
